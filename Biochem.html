@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Biochemistry Explorer 3D — Functional Groups + Full Periodic Table</title>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" />
+<link rel="preconnect" href="https://pubchem.ncbi.nlm.nih.gov" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.0.4/3Dmol-min.min.js"></script>
+<style>
+  :root{
+    --bg:#0c1222; --panel:#11192e; --card:#172443; --text:#e8ecf1;
+    --accent:#60a5fa; --accent2:#4ade80;
+    /* Okabe–Ito colorblind-friendly palette for element categories */
+    --cb-blue:#0072B2; --cb-orange:#E69F00; --cb-verm:#D55E00; --cb-sky:#56B4E9;
+    --cb-green:#009E73; --cb-purple:#CC79A7; --cb-yellow:#F0E442; --cb-gray:#7F7F7F; --cb-brown:#8C564B;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 70% -10%, #1e3a8a22, transparent) var(--bg);color:var(--text)}
+  header{padding:18px 14px;position:sticky;top:0;z-index:6;background:linear-gradient(180deg,#0c1222ee,#0c122288 60%,transparent);backdrop-filter:blur(6px)}
+  h1{margin:0;font-size:clamp(20px,2.4vw,34px)}
+  .sub{opacity:.85;font-size:.95rem}
+  .wrap{display:grid;grid-template-columns:360px 1fr;gap:14px;padding:12px}
+  @media (max-width:1000px){.wrap{grid-template-columns:1fr}}
+  aside{background:var(--panel);border-radius:18px;padding:14px;box-shadow:0 10px 28px #0007;max-height:calc(100vh - 120px);overflow:auto}
+  .viewer{background:linear-gradient(180deg,#0b1225,#0b162f);border-radius:18px;min-height:420px;height:62vh;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff10, 0 20px 50px #0009}
+  .status{position:absolute;bottom:10px;left:12px;font-size:.9rem;opacity:.85}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .chip{border:1px solid #ffffff22;background:#0f1a33;padding:8px 12px;border-radius:999px;cursor:pointer;font-size:.9rem}
+  .chip.active{border-color:transparent;background:linear-gradient(90deg,#1f2937,#0f1a33);box-shadow:0 0 0 2px #1f2937 inset}
+  .section{display:none}.section.active{display:block}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+  .card{background:var(--card);border:1px solid #ffffff15;border-radius:14px;padding:12px;cursor:pointer;transition:transform .15s ease, box-shadow .2s ease, border-color .2s ease}
+  .card:hover{transform:translateY(-2px);box-shadow:0 12px 26px #0008;border-color:#ffffff33}
+  .title{font-weight:700}
+  .small{opacity:.88;font-size:.88rem}
+  .badge{display:inline-block;padding:4px 8px;border-radius:999px;font-size:.75rem;margin-top:6px;background:#0c1b34;border:1px solid #ffffff22}
+  .hyb{background:linear-gradient(90deg,#10b98133,#60a5fa33);border:1px solid #60a5fa66}
+  .speak{float:right;opacity:.8}
+  /* Periodic table grid */
+  .ptable{display:grid;grid-template-columns:repeat(18, 1fr);gap:4px}
+  .el{position:relative;aspect-ratio:1/1;background:#12203f;border:1px solid #ffffff18;border-radius:10px;padding:6px;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between}
+  .el:hover{border-color:#ffffff40;box-shadow:0 6px 14px #0007;transform:translateY(-1px)}
+  .sym{font-size:1.05rem;font-weight:800}
+  .anum{position:absolute;top:6px;right:8px;font-size:.7rem;opacity:.85}
+  .ename{font-size:.68rem;opacity:.9}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+  .dot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:6px}
+  .note{opacity:.8;font-size:.85rem;margin:10px 0 0}
+  .footer{opacity:.78;font-size:.88rem;padding-top:10px}
+  /* Category colors */
+  .cat-alkali{background-color: color-mix(in srgb, var(--cb-orange) 35%, #12203f)}
+  .cat-alkaline{background-color: color-mix(in srgb, var(--cb-sky) 35%, #12203f)}
+  .cat-transition{background-color: color-mix(in srgb, var(--cb-gray) 35%, #12203f)}
+  .cat-post-transition{background-color: color-mix(in srgb, var(--cb-gray) 25%, #12203f)}
+  .cat-metalloid{background-color: color-mix(in srgb, var(--cb-yellow) 30%, #12203f)}
+  .cat-nonmetal{background-color: color-mix(in srgb, var(--cb-green) 35%, #12203f)}
+  .cat-halogen{background-color: color-mix(in srgb, var(--cb-verm) 35%, #12203f)}
+  .cat-noble{background-color: color-mix(in srgb, var(--cb-blue) 35%, #12203f)}
+  .cat-lanthanoid{background-color: color-mix(in srgb, var(--cb-purple) 35%, #12203f)}
+  .cat-actinoid{background-color: color-mix(in srgb, var(--cb-brown) 35%, #12203f)}
+  /* Atom color-blind palette for 3D rendering */
+  .legend-atoms .dot.c{background:#000}.legend-atoms .dot.h{background:#7F7F7F}
+  .legend-atoms .dot.o{background:#D55E00}.legend-atoms .dot.n{background:#0072B2}
+  .legend-atoms .dot.s{background:#E69F00}.legend-atoms .dot.p{background:#CC79A7}
+  .legend-atoms .dot.x{background:#56B4E9}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔬 Biochemistry Explorer 3D</h1>
+  <div class="sub">Click a molecule or element → rotatable **3D**, hybridization/notes, and **voice narration**. Color-blind friendly throughout.</div>
+</header>
+
+<div class="wrap">
+  <aside>
+    <div class="toolbar" id="tabs">
+      <div class="chip active" data-target="func">Functional Groups</div>
+      <div class="chip" data-target="alkanes">Alkanes (C1–C20)</div>
+      <div class="chip" data-target="alkenes">Alkenes (C2–C20)</div>
+      <div class="chip" data-target="alkynes">Alkynes (C2–C20)</div>
+      <div class="chip" data-target="benzene">Benzene</div>
+      <div class="chip" data-target="periodic">Periodic Table (All 118)</div>
+      <div class="chip" data-target="search">Search</div>
+    </div>
+
+    <!-- Functional groups -->
+    <section class="section active" id="func">
+      <div class="grid" id="funcGrid"></div>
+      <div class="note">Each card loads a representative compound (from PubChem) and narrates a concise explanation.</div>
+    </section>
+
+    <!-- Alkanes -->
+    <section class="section" id="alkanes"><div class="grid" id="alkaneGrid"></div></section>
+    <!-- Alkenes -->
+    <section class="section" id="alkenes"><div class="grid" id="alkeneGrid"></div></section>
+    <!-- Alkynes -->
+    <section class="section" id="alkynes"><div class="grid" id="alkyneGrid"></div></section>
+    <!-- Benzene -->
+    <section class="section" id="benzene"><div class="grid" id="benzeneGrid"></div></section>
+
+    <!-- Periodic Table -->
+    <section class="section" id="periodic">
+      <div class="legend">
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-orange) 60%,#000)"></span>Alkali</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-sky) 60%,#000)"></span>Alkaline earth</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-gray) 60%,#000)"></span>Transition</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-yellow) 60%,#000)"></span>Metalloid</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-green) 60%,#000)"></span>Nonmetal</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-verm) 60%,#000)"></span>Halogen</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-blue) 60%,#000)"></span>Noble gas</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-purple) 60%,#000)"></span>Lanthanoid</span>
+        <span><span class="dot" style="background:color-mix(in srgb,var(--cb-brown) 60%,#000)"></span>Actinoid</span>
+      </div>
+      <div class="ptable" id="ptable"></div>
+      <div class="note legend-atoms">
+        Atom colors in 3D: <span class="dot c"></span>Carbon <span class="dot h"></span>Hydrogen
+        <span class="dot o"></span>Oxygen <span class="dot n"></span>Nitrogen
+        <span class="dot s"></span>Sulfur <span class="dot p"></span>Phosphorus
+        <span class="dot x"></span>Halogens
+      </div>
+      <div id="elementInfo" class="note"></div>
+    </section>
+
+    <!-- Search -->
+    <section class="section" id="search">
+      <div style="display:flex;gap:8px">
+        <input id="searchBox" type="text" placeholder="Type a compound name (e.g., glucose, ATP, tryptophan)…" style="flex:1;background:#0e1931;border:1px solid #ffffff22;border-radius:12px;padding:10px;color:var(--text)" />
+        <button id="searchBtn" style="border:1px solid #ffffff22;background:#0f1a33;color:#fff;border-radius:12px;padding:10px 14px">Load</button>
+      </div>
+      <div class="note">Search uses PubChem by name and renders its 3D conformer when available.</div>
+    </section>
+  </aside>
+
+  <main>
+    <div class="viewer" id="viewer"></div>
+    <div class="status" id="status">Ready.</div>
+    <div class="footer">Controls: drag to rotate • scroll to zoom • right-drag to pan. Voice uses your browser’s Web Speech API.</div>
+  </main>
+</div>
+
+<script>
+/* ---------------- Voice + status ---------------- */
+const statusEl = document.getElementById('status');
+function setStatus(t){ statusEl.textContent = t; }
+function speak(t){ try{ const u=new SpeechSynthesisUtterance(t); u.rate=1.05; speechSynthesis.cancel(); speechSynthesis.speak(u);}catch(e){} }
+
+/* ---------------- 3D Viewer ---------------- */
+const atomCBPalette = { C:"#000000", H:"#7F7F7F", O:"#D55E00", N:"#0072B2", S:"#E69F00", P:"#CC79A7",
+  F:"#56B4E9", Cl:"#56B4E9", Br:"#56B4E9", I:"#56B4E9" };
+const viewer = new $3Dmol.GLViewer('viewer', {backgroundColor:'black'});
+
+function renderModelFromSDF(sdf, aromatic=false){
+  viewer.clear();
+  viewer.addModel(sdf,'sdf');
+  viewer.setStyle({}, {stick:{radius:0.16, colorscheme:atomCBPalette}, sphere:{scale:0.23, colorscheme:atomCBPalette}});
+  if(aromatic){ viewer.setStyle({aromatic:true}, {stick:{radius:0.2}}); }
+  viewer.zoomTo(); viewer.render();
+}
+
+function renderSingleAtom(sym){
+  viewer.clear();
+  viewer.addAtoms([{elem:sym, x:0, y:0, z:0}]);
+  viewer.setStyle({}, {sphere:{scale:0.5, color:atomCBPalette[sym]||'#a0a0a0'}});
+  viewer.zoomTo(); viewer.render();
+}
+
+async function fetchSDFByName(name){
+  const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(name)}/SDF?record_type=3d`;
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('Not found on PubChem (3D record may be missing).');
+  return await r.text();
+}
+
+/* ---------------- Tabs ---------------- */
+document.querySelectorAll('#tabs .chip').forEach(chip=>{
+  chip.addEventListener('click', ()=>{
+    document.querySelectorAll('#tabs .chip').forEach(c=>c.classList.remove('active'));
+    chip.classList.add('active');
+    document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+    document.getElementById(chip.dataset.target).classList.add('active');
+  });
+});
+
+/* ---------------- Functional Groups ---------------- */
+const functionalGroups = [
+  {name:'Amino (–NH₂)', example:'methylamine', hyb:'N ~ sp³', explain:'Basic; accepts protons and forms H-bonds.'},
+  {name:'Carboxyl (–COOH)', example:'acetic acid', hyb:'C=O sp²; OH O sp³', explain:'Acidic; in amino/fatty acids.'},
+  {name:'Hydroxyl (–OH)', example:'ethanol', hyb:'O sp³', explain:'Polar; increases solubility.'},
+  {name:'Carbonyl (>C=O)', example:'acetone', hyb:'C=O sp²', explain:'Polar double bond.'},
+  {name:'Aldehyde (–CHO)', example:'acetaldehyde', hyb:'C=O sp²', explain:'Reactive chain-end carbonyl.'},
+  {name:'Ketone (>C=O)', example:'acetone', hyb:'C=O sp²', explain:'Carbonyl within chain.'},
+  {name:'Ester (–COOR)', example:'ethyl acetate', hyb:'C=O sp²', explain:'Acid + alcohol; lipids.'},
+  {name:'Ether (–C–O–C–)', example:'diethyl ether', hyb:'O sp³', explain:'Less reactive; common motif.'},
+  {name:'Amide (–CONH–)', example:'acetamide', hyb:'C=O sp²; N ~ sp²', explain:'Peptide bond; resonance.'},
+  {name:'Nitrile (–C≡N)', example:'acetonitrile', hyb:'C sp; N sp', explain:'Strong dipole.'},
+  {name:'Thiol (–SH)', example:'ethanethiol', hyb:'S ~ sp³', explain:'Forms disulfides (cysteine).'},
+  {name:'Sulfide (R–S–R)', example:'dimethyl sulfide', hyb:'S ~ sp³', explain:'S analog of ethers.'},
+  {name:'Phosphate (–PO₄)', example:'glycerol phosphate', hyb:'P ~ sp³', explain:'Energy transfer (ATP).'},
+  {name:'Halide (–X)', example:'chloroethane', hyb:'C sp³', explain:'Common in SN1/SN2.'},
+  {name:'Phenyl (–C₆H₅)', example:'toluene', hyb:'aromatic sp²', explain:'Aromatic substituent.'}
+];
+const funcGrid = document.getElementById('funcGrid');
+function makeCard(item, onClick){
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.innerHTML = `<div class="title">${item.name} <span class="speak">🔊</span></div>
+    <div class="small">${item.hyb||''}</div>
+    ${item.explain?`<div class="small" style="margin-top:6px;opacity:.9">${item.explain}</div>`:''}
+    ${item.hyb?`<div class="badge hyb">${item.hyb}</div>`:''}`;
+  div.addEventListener('click', ()=> onClick(item));
+  return div;
+}
+functionalGroups.forEach(fg=>{
+  funcGrid.appendChild(makeCard(fg, async (it)=>{
+    setStatus('Loading '+it.example+'…');
+    try{
+      const sdf = await fetchSDFByName(it.example);
+      renderModelFromSDF(sdf);
+      setStatus(it.example+' loaded.');
+      speak(`${it.name}. ${it.explain}`);
+    }catch(e){ setStatus('Error: '+e.message); speak(`${it.name}. Sorry, 3D not available.`); }
+  }));
+});
+
+/* ---------------- Alkanes/Alkenes/Alkynes ---------------- */
+const baseNames = ['meth','eth','prop','but','pent','hex','hept','oct','non','dec','undec','dodec','tridec','tetradec','pentadec','hexadec','heptadec','octadec','nonadec','eicos'];
+const alkaneList = Array.from({length:20},(_,i)=>({ name:baseNames[i]+'ane', query:baseNames[i]+'ane', hyb:'C sp³', explain:'Saturated; tetrahedral (~109.5°).'}));
+const alkeneList = Array.from({length:19},(_,i)=>({ name:(i===0?'ethene':baseNames[i+1]+'ene'), query:(i===0?'ethene':'1-'+baseNames[i+1]+'ene'), hyb:'C=C sp²', explain:'Double bond; trigonal planar (~120°).'}));
+const alkyneList = Array.from({length:19},(_,i)=>({ name:(i===0?'ethyne':baseNames[i+1]+'yne'), query:(i===0?'ethyne':'1-'+baseNames[i+1]+'yne'), hyb:'C≡C sp', explain:'Triple bond; linear (180°).'}));
+
+function attachList(gridId, list, speakText){
+  const grid = document.getElementById(gridId);
+  list.forEach(m=>{
+    grid.appendChild(makeCard(m, async it=>{
+      setStatus('Loading '+it.name+'…');
+      try{
+        const sdf = await fetchSDFByName(it.query);
+        renderModelFromSDF(sdf);
+        setStatus(it.name+' loaded.');
+        speak(speakText(it));
+      }catch(e){ setStatus('Error: '+e.message); }
+    }));
+  });
+}
+attachList('alkaneGrid', alkaneList, it=>`${it.name}. Hybridization: s p three. ${it.explain}`);
+attachList('alkeneGrid', alkeneList, it=>`${it.name}. Hybridization: s p two at the double bond. ${it.explain}`);
+attachList('alkyneGrid', alkyneList, it=>`${it.name}. Hybridization: s p at the triple bond. ${it.explain}`);
+
+const benzeneItem = {name:'Benzene (C₆H₆)', query:'benzene', hyb:'aromatic sp²', explain:'Planar ring; 6 π electrons (Hückel).'};
+document.getElementById('benzeneGrid').appendChild(
+  makeCard(benzeneItem, async it=>{
+    setStatus('Loading benzene…');
+    try{
+      const sdf = await fetchSDFByName(it.query);
+      renderModelFromSDF(sdf, true);
+      setStatus('Benzene loaded.');
+      speak('Benzene. Aromatic, planar, sp two hybridized carbons with delocalized pi system.');
+    }catch(e){ setStatus('Error: '+e.message); }
+  })
+);
+
+/* ---------------- Search ---------------- */
+document.getElementById('searchBtn').addEventListener('click', async ()=>{
+  const q = document.getElementById('searchBox').value.trim();
+  if(!q) return;
+  setStatus('Searching '+q+'…');
+  try{
+    const sdf = await fetchSDFByName(q);
+    renderModelFromSDF(sdf);
+    setStatus(q+' loaded from PubChem.');
+    speak(`${q}. Loaded 3D structure.`);
+  }catch(e){ setStatus('Error: '+e.message); speak(`Sorry, 3D for ${q} not found.`); }
+});
+
+/* ---------------- Periodic Table (All 118) ----------------
+   Layout: classic 18-column grid for periods 1–7, plus two extra rows for lanthanoids & actinoids.
+   Each element can define "example" = representative compound to fetch (else single atom fallback).
+----------------------------------------------------------------*/
+const elementCategories = {
+  alkali:'cat-alkali', alkaline:'cat-alkaline', transition:'cat-transition',
+  post:'cat-post-transition', metalloid:'cat-metalloid', nonmetal:'cat-nonmetal',
+  halogen:'cat-halogen', noble:'cat-noble', lanthanoid:'cat-lanthanoid', actinoid:'cat-actinoid'
+};
+
+const elementsData = {
+  // n: [symbol, name, category, exampleCompound(optional)]
+  1:["H","Hydrogen","nonmetal","hydrogen"], 2:["He","Helium","noble",""],
+  3:["Li","Lithium","alkali","lithium hydride"], 4:["Be","Beryllium","alkaline","beryllium chloride"],
+  5:["B","Boron","metalloid","boric acid"], 6:["C","Carbon","nonmetal","methane"],
+  7:["N","Nitrogen","nonmetal","ammonia"], 8:["O","Oxygen","nonmetal","oxygen"],
+  9:["F","Fluorine","halogen","hydrogen fluoride"], 10:["Ne","Neon","noble",""],
+  11:["Na","Sodium","alkali","sodium hydride"], 12:["Mg","Magnesium","alkaline","magnesium chloride"],
+  13:["Al","Aluminium","post","aluminium trichloride"], 14:["Si","Silicon","metalloid","silane"],
+  15:["P","Phosphorus","nonmetal","phosphoric acid"], 16:["S","Sulfur","nonmetal","hydrogen sulfide"],
+  17:["Cl","Chlorine","halogen","hydrogen chloride"], 18:["Ar","Argon","noble",""],
+  19:["K","Potassium","alkali","potassium bromide"], 20:["Ca","Calcium","alkaline","calcium oxide"],
+  21:["Sc","Scandium","transition","scandium trichloride"], 22:["Ti","Titanium","transition","titanium tetrachloride"],
+  23:["V","Vanadium","transition","vanadium pentoxide"], 24:["Cr","Chromium","transition","chromium trioxide"],
+  25:["Mn","Manganese","transition","potassium permanganate"], 26:["Fe","Iron","transition","iron pentacarbonyl"],
+  27:["Co","Cobalt","transition","cobaltocene"], 28:["Ni","Nickel","transition","nickelocene"],
+  29:["Cu","Copper","transition","copper(I) cyanide"], 30:["Zn","Zinc","transition","zinc acetate"],
+  31:["Ga","Gallium","post","gallium(III) chloride"], 32:["Ge","Germanium","metalloid","germane"],
+  33:["As","Arsenic","metalloid","arsine"], 34:["Se","Selenium","nonmetal","selenourea"],
+  35:["Br","Bromine","halogen","hydrogen bromide"], 36:["Kr","Krypton","noble",""],
+  37:["Rb","Rubidium","alkali","rubidium chloride"], 38:["Sr","Strontium","alkaline","strontium chloride"],
+  39:["Y","Yttrium","transition","yttrium chloride"], 40:["Zr","Zirconium","transition","zirconium tetrachloride"],
+  41:["Nb","Niobium","transition","niobium pentachloride"], 42:["Mo","Molybdenum","transition","molybdenum hexacarbonyl"],
+  43:["Tc","Technetium","transition",""], 44:["Ru","Ruthenium","transition","ruthenium(III) chloride"],
+  45:["Rh","Rhodium","transition","rhodium(III) chloride"], 46:["Pd","Palladium","transition","palladium(II) chloride"],
+  47:["Ag","Silver","transition","silver nitrate"], 48:["Cd","Cadmium","transition","cadmium chloride"],
+  49:["In","Indium","post","indium trichloride"], 50:["Sn","Tin","post","tin tetrachloride"],
+  51:["Sb","Antimony","metalloid","antimony trichloride"], 52:["Te","Tellurium","metalloid","hydrogen telluride"],
+  53:["I","Iodine","halogen","hydrogen iodide"], 54:["Xe","Xenon","noble","xenon difluoride"],
+  55:["Cs","Cesium","alkali","cesium fluoride"], 56:["Ba","Barium","alkaline","barium chloride"],
+  57:["La","Lanthanum","lanthanoid","lanthanum chloride"], 58:["Ce","Cerium","lanthanoid","cerium(III) chloride"],
+  59:["Pr","Praseodymium","lanthanoid","praseodymium(III) chloride"], 60:["Nd","Neodymium","lanthanoid","neodymium(III) chloride"],
+  61:["Pm","Promethium","lanthanoid",""], 62:["Sm","Samarium","lanthanoid","samarium(III) chloride"],
+  63:["Eu","Europium","lanthanoid","europium(III) chloride"], 64:["Gd","Gadolinium","lanthanoid","gadolinium(III) chloride"],
+  65:["Tb","Terbium","lanthanoid","terbium(III) chloride"], 66:["Dy","Dysprosium","lanthanoid","dysprosium(III) chloride"],
+  67:["Ho","Holmium","lanthanoid","holmium(III) chloride"], 68:["Er","Erbium","lanthanoid","erbium(III) chloride"],
+  69:["Tm","Thulium","lanthanoid","thulium(III) chloride"], 70:["Yb","Ytterbium","lanthanoid","ytterbium(III) chloride"],
+  71:["Lu","Lutetium","lanthanoid","lutetium(III) chloride"],
+  72:["Hf","Hafnium","transition","hafnium tetrachloride"], 73:["Ta","Tantalum","transition","tantalum pentachloride"],
+  74:["W","Tungsten","transition","tungsten hexacarbonyl"], 75:["Re","Rhenium","transition","rhenium pentachloride"],
+  76:["Os","Osmium","transition","osmium tetroxide"], 77:["Ir","Iridium","transition","iridium(III) chloride"],
+  78:["Pt","Platinum","transition","cisplatin"], 79:["Au","Gold","transition","gold(III) chloride"],
+  80:["Hg","Mercury","transition","mercuric chloride"], 81:["Tl","Thallium","post","thallium(III) chloride"],
+  82:["Pb","Lead","post","lead(II) acetate"], 83:["Bi","Bismuth","post","bismuth(III) chloride"],
+  84:["Po","Polonium","post",""], 85:["At","Astatine","halogen",""], 86:["Rn","Radon","noble",""],
+  87:["Fr","Francium","alkali",""], 88:["Ra","Radium","alkaline",""],
+  89:["Ac","Actinium","actinoid",""], 90:["Th","Thorium","actinoid","thorium tetrachloride"],
+  91:["Pa","Protactinium","actinoid",""], 92:["U","Uranium","actinoid","uranyl acetate"], 93:["Np","Neptunium","actinoid",""],
+  94:["Pu","Plutonium","actinoid",""], 95:["Am","Americium","actinoid",""], 96:["Cm","Curium","actinoid",""],
+  97:["Bk","Berkelium","actinoid",""], 98:["Cf","Californium","actinoid",""], 99:["Es","Einsteinium","actinoid",""],
+  100:["Fm","Fermium","actinoid",""], 101:["Md","Mendelevium","actinoid",""], 102:["No","Nobelium","actinoid",""],
+  103:["Lr","Lawrencium","actinoid",""],
+  104:["Rf","Rutherfordium","transition",""], 105:["Db","Dubnium","transition",""], 106:["Sg","Seaborgium","transition",""],
+  107:["Bh","Bohrium","transition",""], 108:["Hs","Hassium","transition",""], 109:["Mt","Meitnerium","transition",""],
+  110:["Ds","Darmstadtium","transition",""], 111:["Rg","Roentgenium","transition",""], 112:["Cn","Copernicium","transition",""],
+  113:["Nh","Nihonium","post",""], 114:["Fl","Flerovium","post",""], 115:["Mc","Moscovium","post",""],
+  116:["Lv","Livermorium","post",""], 117:["Ts","Tennessine","halogen",""], 118:["Og","Oganesson","noble",""]
+};
+
+/* Grid layout by rows (periods). Use "" placeholders for spacing to 18 columns. */
+const rows = [
+  ["H", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "He"],
+  ["Li","Be","","","","","","","","","","","B","C","N","O","F","Ne"],
+  ["Na","Mg","","","","","","","","","","","Al","Si","P","S","Cl","Ar"],
+  ["K","Ca","Sc","Ti","V","Cr","Mn","Fe","Co","Ni","Cu","Zn","Ga","Ge","As","Se","Br","Kr"],
+  ["Rb","Sr","Y","Zr","Nb","Mo","Tc","Ru","Rh","Pd","Ag","Cd","In","Sn","Sb","Te","I","Xe"],
+  ["Cs","Ba","La","Hf","Ta","W","Re","Os","Ir","Pt","Au","Hg","Tl","Pb","Bi","Po","At","Rn"],
+  ["Fr","Ra","Ac","Rf","Db","Sg","Bh","Hs","Mt","Ds","Rg","Cn","Nh","Fl","Mc","Lv","Ts","Og"],
+  // Lanthanoids & Actinoids visual rows
+  ["","", "La","Ce","Pr","Nd","Pm","Sm","Eu","Gd","Tb","Dy","Ho","Er","Tm","Yb","Lu",""],
+  ["","", "Ac","Th","Pa","U","Np","Pu","Am","Cm","Bk","Cf","Es","Fm","Md","No","Lr",""]
+];
+
+/* Build the grid */
+const ptableEl = document.getElementById('ptable');
+function makeElTile(sym, n){
+  const d = document.createElement('div');
+  const cat = (elementsData[n]?.[2]||'nonmetal');
+  const cname = elementCategories[cat] || elementCategories.nonmetal;
+  d.className = `el ${cname}`;
+  d.innerHTML = `<div class="anum">${n}</div><div class="sym">${sym}</div><div class="ename">${elementsData[n]?.[1]||sym}</div>`;
+  d.title = elementsData[n]?.[1] || sym;
+  d.addEventListener('click', async ()=>{
+    const name = elementsData[n]?.[1] || sym;
+    const example = elementsData[n]?.[3] || "";
+    const catWord = elementsData[n]?.[2] || "nonmetal";
+    document.getElementById('elementInfo').innerHTML = `<b>${name}</b> (${sym}, ${n}) — <i>${catWord}</i>${example?` · example: ${example}`:''}`;
+    speak(`${name}. Atomic number ${n}. ${catWord}. ${example?`Loading example: ${example}.`:''}`);
+    setStatus(example?`Loading ${example}…`:`Rendering single ${name} atom…`);
+    try{
+      if(example){
+        const sdf = await fetchSDFByName(example);
+        renderModelFromSDF(sdf);
+        setStatus(`${example} loaded for ${name}.`);
+      }else{
+        renderSingleAtom(sym);
+        setStatus(`${name} atom loaded.`);
+      }
+    }catch(e){
+      // fallback to single atom
+      renderSingleAtom(sym);
+      setStatus(`3D for "${example}" not available. Showing ${name} atom instead.`);
+    }
+  });
+  return d;
+}
+
+(function buildTable(){
+  let atomic = 1;
+  const symToAtomic = {};
+  // derive atomic numbers by scanning a canonical symbol list in order
+  const order = ["H","He","Li","Be","B","C","N","O","F","Ne","Na","Mg","Al","Si","P","S","Cl","Ar","K","Ca","Sc","Ti","V","Cr","Mn","Fe","Co","Ni","Cu","Zn","Ga","Ge","As","Se","Br","Kr","Rb","Sr","Y","Zr","Nb","Mo","Tc","Ru","Rh","Pd","Ag","Cd","In","Sn","Sb","Te","I","Xe","Cs","Ba","La","Ce","Pr","Nd","Pm","Sm","Eu","Gd","Tb","Dy","Ho","Er","Tm","Yb","Lu","Hf","Ta","W","Re","Os","Ir","Pt","Au","Hg","Tl","Pb","Bi","Po","At","Rn","Fr","Ra","Ac","Th","Pa","U","Np","Pu","Am","Cm","Bk","Cf","Es","Fm","Md","No","Lr","Rf","Db","Sg","Bh","Hs","Mt","Ds","Rg","Cn","Nh","Fl","Mc","Lv","Ts","Og"];
+  order.forEach((s,i)=> symToAtomic[s]=i+1);
+
+  rows.forEach((row, ri)=>{
+    row.forEach((sym, ci)=>{
+      const cell = document.createElement('div');
+      if(sym===""){ cell.style.visibility="hidden"; ptableEl.appendChild(cell); return; }
+      const n = symToAtomic[sym]||0;
+      ptableEl.appendChild(makeElTile(sym, n));
+    });
+  });
+})();
+
+/* ---------------- Initial model ---------------- */
+(async ()=>{
+  try{
+    setStatus('Loading methane…');
+    const sdf = await fetchSDFByName('methane');
+    renderModelFromSDF(sdf);
+    setStatus('Methane ready. Rotate with mouse, scroll to zoom.');
+  }catch(e){ setStatus('Ready. Use the panels to load a molecule.'); }
+})();
+</script>
+</body>
+</html>
